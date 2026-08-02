@@ -1,89 +1,78 @@
-# 📷 Volleyball Tracker — Real-Time Ball Detection & Prediction
+# Obj-Detection
 
-> Computer vision system for tracking and predicting volleyball trajectories using sensor-fused Kalman filtering.  
-> Built in collaboration with a university professor as part of ongoing sports analytics research.
+A compact object-detection and tracking project using YOLOv8 models and custom tracking utilities (Kalman filter + tracker).
 
----
+## Contents
 
-## What it does
+- `yolo_tracker.py`: detection + tracking pipeline (inference + simple tracker integration).
+- `6D Kalman filter.py`: Kalman filter implementation used for smoothing/tracking object state.
+- `volleyball/`: dataset, training scripts, and dataset config for a volleyball dataset.
+- `yolov8n.pt`, `yolov8s.pt`: example YOLOv8 weights included for quick inference.
+- `runs/`: outputs from detection and training runs (models, logs, predictions).
 
-Tracks a volleyball in real time from a standard webcam feed. It doesn't just detect where the ball *is* — it predicts where it's *going*, handles occlusion (when the ball disappears behind a player), and estimates depth using a single-camera pinhole model.
+## Quickstart
 
-**Demo output:**
-- Live tracked circle with ID + velocity arrow
-- Fading trajectory trail
-- Estimated Z-depth in meters
-- FPS counter + detection count HUD
-- Occlusion state indicator (`[OCC]`)
-
----
-
-## How it works
-
-### Three fused detectors
-
-Rather than relying on a single detection method (which fails in changing lighting or fast motion), three independent detectors run per frame and their results are fused by weighted confidence score:
-
-| Detector | Technique | Weight |
-|---|---|---|
-| **Color** | HSV masking for yellow/white volleyball | 40% |
-| **Shape** | Hough circle transform + circularity validation | 35% |
-| **Motion** | MOG2 background subtraction | 25% |
-
-A detection only passes through if its fused confidence exceeds a threshold — this kills most false positives.
-
-### 6D Kalman Filter
-
-State vector: `[x, y, vx, vy, ax, ay]`
-
-Most trackers use a 4D Kalman filter (position + velocity). This one tracks **acceleration** too, which matters for a ball in flight under gravity. The filter:
-- Predicts position one frame ahead
-- Corrects against fused measurements
-- Coasts on prediction alone during occlusion (up to 20 frames)
-
-### Greedy Hungarian-style association
-
-Matches detections to existing tracks by minimizing distance cost, penalized by detection confidence. New unmatched detections spawn new tracks; unmatched tracks age out after 30 missed frames.
-
-### Occlusion handling
-
-When two confirmed tracks overlap spatially, both are flagged as occluded. The system trusts the Kalman prediction instead of the detector. When velocity vectors diverge enough, tracks are re-associated.
-
----
-
-## Tech stack
-
-```
-Python 3.11+
-OpenCV (cv2)     — capture, processing, Hough, MOG2, drawing
-NumPy            — matrix math, Kalman equations
-```
-
----
-
-## Run it yourself
+1. Install dependencies (recommended Python 3.8+):
 
 ```bash
-git clone https://github.com/blissio/Project-Camera-detection
-cd Project-Camera-detection
-pip install opencv-python numpy
-python volleyball_tracker.py
+pip install ultralytics opencv-python numpy filterpy torch torchvision
+# or, if you have a `requirements.txt`, run:
+pip install -r requirements.txt
 ```
 
-Press `Q` to quit. Tested on a standard 1080p webcam at 30fps.
+2. Run detection + tracking on a video or webcam using the tracking script:
 
-**Tune these constants in the config block if needed:**
-- `CAMERA_INDEX` — which camera (0 = default)
-- `FOCAL_LENGTH_PX` — calibrate to your camera for accurate Z-depth
-- `FUSION_THRESHOLD` — raise if you're getting false detections
+```bash
+python yolo_tracker.py --source path/to/video.mp4 --weights yolov8s.pt
+```
 
----
+Options for `yolo_tracker.py` (see the script header): source (file or device), weights, conf/score thresholds, and output folder.
 
-## Project status
+3. Train or fine-tune on the volleyball dataset:
 
-Active development — research collaboration with Duquesne University.  
-Upcoming: stereo camera support for true 3D depth, trajectory prediction for serve/spike classification.
+```bash
+# Example — see volleyball/train.py for the exact training flow and args
+python volleyball/train.py --data volleyball/data.yaml --weights yolov8s.pt
+```
 
----
+Training outputs and logs are saved under `volleyball/runs/` or the top-level `runs/` folder.
 
-*by [Rayane EL YASTI](https://github.com/blissio) · [blissio.github.io](https://blissio.github.io)*
+## Dataset
+
+The volleyball dataset is in the `volleyball/` folder. Expected structure:
+
+- `volleyball/data.yaml` — dataset config (class names, train/val paths).
+- `volleyball/train/images`, `volleyball/train/labels` — training images and labels.
+- `volleyball/valid/images`, `volleyball/valid/labels` — validation images and labels.
+- `volleyball/test` — sample test images and labels.
+
+Annotations are standard YOLO format (one line per object: `class x_center y_center width height`, normalized).
+
+## Scripts & Notes
+
+- `yolo_tracker.py` integrates YOLOv8 inference with a lightweight tracker. Adjust confidence and IOU thresholds in the script to tune detections.
+- `6D Kalman filter.py` contains the state/measurement model used by the tracker; you can adapt process/measurement noise for your scenario.
+- Use the provided `yolov8n.pt` or `yolov8s.pt` weights for quick testing. For production/accuracy, train a custom model on `volleyball/`.
+
+## Outputs
+
+- Detections, visualized frames, and per-run artifacts are saved under `runs/detect/` and `runs/train/`.
+- Saved model weights from training appear under `runs/train/weights/`.
+
+## Tips & Troubleshooting
+
+- If detection is too noisy: increase `--conf` threshold or tune Kalman filter noise parameters.
+- If tracking identity switches occur: try adjusting association logic (IOU vs. embedding) or increase tracker state dimensionality.
+- For GPU acceleration, ensure `torch` is installed with CUDA support and the CUDA drivers are present.
+
+## Next steps (recommended)
+
+- Add a `requirements.txt` listing exact package versions used for reproducibility.
+- Add example commands and expected outputs for common tasks (inference, training, evaluation).
+- Add unit tests for the Kalman filter and tracker to guard future changes.
+
+## License & Contact
+
+This repository does not currently include a license. If you want to share or open-source it, add a `LICENSE` file (e.g., MIT).
+
+Questions or improvements — open an issue or contact the repository owner.
