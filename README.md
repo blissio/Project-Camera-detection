@@ -65,7 +65,7 @@ Annotations are standard YOLO format (one line per object: `class x_center y_cen
 - If tracking identity switches occur: try adjusting association logic (IOU vs. embedding) or increase tracker state dimensionality.
 - For GPU acceleration, ensure `torch` is installed with CUDA support and the CUDA drivers are present.
 
-## Next steps (recommended)
+## Next steps
 
 - Add a `requirements.txt` listing exact package versions used for reproducibility.
 - Add example commands and expected outputs for common tasks (inference, training, evaluation).
@@ -73,6 +73,6 @@ Annotations are standard YOLO format (one line per object: `class x_center y_cen
 
 ## License & Contact
 
-This repository does not currently include a license. If you want to share or open-source it, add a `LICENSE` file (e.g., MIT).
+This repository does not currently include a license.
 
 Questions or improvements — open an issue or contact the repository owner.
