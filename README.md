@@ -1,78 +1,123 @@
-# Obj-Detection
+# Volleyball Ball Tracker
 
-A compact object-detection and tracking project using YOLOv8 models and custom tracking utilities (Kalman filter + tracker).
+This project detects and tracks a volleyball in `output.mp4` using a temporal VballNet ONNX model. It uses the NVIDIA GPU through ONNX Runtime when CUDA libraries are available, and falls back to CPU execution when they are not.
 
-## Contents
+## Current entry point
 
-- `yolo_tracker.py`: detection + tracking pipeline (inference + simple tracker integration).
-- `6D Kalman filter.py`: Kalman filter implementation used for smoothing/tracking object state.
-- `volleyball/`: dataset, training scripts, and dataset config for a volleyball dataset.
-- `yolov8n.pt`, `yolov8s.pt`: example YOLOv8 weights included for quick inference.
-- `runs/`: outputs from detection and training runs (models, logs, predictions).
+Run `New_track.py`. It is the current tracker and is configured for the files already included in this workspace.
 
-## Quickstart
-
-1. Install dependencies (recommended Python 3.8+):
-
-```bash
-pip install ultralytics opencv-python numpy filterpy torch torchvision
-# or, if you have a `requirements.txt`, run:
-pip install -r requirements.txt
+```powershell
+.\.venv\Scripts\python.exe .\New_track.py
 ```
 
-2. Run detection + tracking on a video or webcam using the tracking script:
+Press `Q` in the video window to stop.
 
-```bash
-python yolo_tracker.py --source path/to/video.mp4 --weights yolov8s.pt
+## How it works
+
+1. Nine consecutive grayscale frames are resized to `512 x 288` and normalized.
+2. VballNet produces one heatmap for each frame.
+3. The strongest heatmap region is converted into an `(x, y)` ball position.
+4. A Kalman filter smooths the trajectory, predicts through short missed detections, and rejects implausible jumps.
+5. The display shows the ball position, past trail, predicted path, speed, FPS, rallies, touches, and bounces.
+
+The model is a volleyball-specific temporal detector, so it is more appropriate for tiny or motion-blurred balls than a generic COCO YOLO model.
+
+## Included model and video
+
+`New_track.py` currently uses:
+
+```text
+Video: output.mp4
+Model: fast-volleyball-tracking-inference-0.0.1/models/VballNetV1_seq9_grayscale_148_h288_w512.onnx
 ```
 
-Options for `yolo_tracker.py` (see the script header): source (file or device), weights, conf/score thresholds, and output folder.
+The model comes from the included `fast-volleyball-tracking-inference-0.0.1` repository. The `148` model is used because that repository lists it as the highest-accuracy compatible heatmap model.
 
-3. Train or fine-tune on the volleyball dataset:
+To use another video, edit `VIDEO_PATH` near the top of `New_track.py`. To use another compatible model, edit `MODEL_PATH`.
 
-```bash
-# Example — see volleyball/train.py for the exact training flow and args
-python volleyball/train.py --data volleyball/data.yaml --weights yolov8s.pt
+## Installation on Windows
+
+Create or use the workspace virtual environment:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Training outputs and logs are saved under `volleyball/runs/` or the top-level `runs/` folder.
+The project is tested with Python 3.12. Use the `.venv` interpreter when running the script so the installed packages and CUDA libraries are found.
 
-## Dataset
+## NVIDIA GPU setup
 
-The volleyball dataset is in the `volleyball/` folder. Expected structure:
+The tracker uses `CUDAExecutionProvider` when ONNX Runtime can load the CUDA libraries. The script registers the NVIDIA DLL directories automatically on Windows.
 
-- `volleyball/data.yaml` — dataset config (class names, train/val paths).
-- `volleyball/train/images`, `volleyball/train/labels` — training images and labels.
-- `volleyball/valid/images`, `volleyball/valid/labels` — validation images and labels.
-- `volleyball/test` — sample test images and labels.
+Check the active providers:
 
-Annotations are standard YOLO format (one line per object: `class x_center y_center width height`, normalized).
+```powershell
+.\.venv\Scripts\python.exe -c "import onnxruntime as ort; print(ort.get_available_providers())"
+```
 
-## Scripts & Notes
+When GPU support is working, the list includes:
 
-- `yolo_tracker.py` integrates YOLOv8 inference with a lightweight tracker. Adjust confidence and IOU thresholds in the script to tune detections.
-- `6D Kalman filter.py` contains the state/measurement model used by the tracker; you can adapt process/measurement noise for your scenario.
-- Use the provided `yolov8n.pt` or `yolov8s.pt` weights for quick testing. For production/accuracy, train a custom model on `volleyball/`.
+```text
+CUDAExecutionProvider
+```
+
+When the model starts, it prints the session providers. The expected output includes:
+
+```text
+VballNet providers: ['CUDAExecutionProvider', 'CPUExecutionProvider']
+```
+
+If CUDA cannot load, the script still runs with `CPUExecutionProvider`. Confirm that `nvidia-smi` works and that the NVIDIA runtime packages in `requirements.txt` installed successfully.
+
+## Fallback mode
+
+If ONNX Runtime or the model file is unavailable, `New_track.py` falls back to yellow color, motion, and shape filtering. This fallback can run without the ONNX model, but it is less reliable and may produce false positives in scenes containing yellow objects.
+
+## Tuning
+
+Important settings are near the top of `New_track.py`:
+
+- `HEATMAP_THRESHOLD`: increase to reject weak detections; decrease if the ball is missed.
+- `MIN_DETECTION_CONFIDENCE`: minimum accepted heatmap confidence.
+- `GATING_DISTANCE`: normal maximum correction distance.
+- `MAX_DYNAMIC_GATE`: maximum distance allowed during fast movement.
+- `MAX_MISSED`: number of missed frames before resetting the track.
+- `GRAVITY_PX`: empirical downward acceleration used during prediction.
+
+For fast passes, increase `MAX_DYNAMIC_GATE` moderately. If random objects are tracked, increase `HEATMAP_THRESHOLD` and `MIN_DETECTION_CONFIDENCE` together.
+
+## Other scripts
+
+- `yolo_tracker.py`: earlier YOLO and color-based tracker.
+- `6D Kalman filter.py`: earlier classical detector-fusion tracker.
+- `volleyball/`: YOLO training dataset, configuration, and training outputs.
+- `fast-volleyball-tracking-inference-0.0.1/`: upstream VballNet inference repository, models, and reference scripts.
+- `requirements.txt`: Python dependencies for the current tracker.
 
 ## Outputs
 
-- Detections, visualized frames, and per-run artifacts are saved under `runs/detect/` and `runs/train/`.
-- Saved model weights from training appear under `runs/train/weights/`.
+`New_track.py` currently displays the processed video and statistics but does not write an output video or CSV. The upstream repository contains headless inference scripts for generating `ball.csv` and processed videos if export is needed.
 
-## Tips & Troubleshooting
+## Troubleshooting
 
-- If detection is too noisy: increase `--conf` threshold or tune Kalman filter noise parameters.
-- If tracking identity switches occur: try adjusting association logic (IOU vs. embedding) or increase tracker state dimensionality.
-- For GPU acceleration, ensure `torch` is installed with CUDA support and the CUDA drivers are present.
+**The wrong video opens**
 
-## Next steps
+Check `VIDEO_PATH` in `New_track.py` and run the script from the project directory.
 
-- Add a `requirements.txt` listing exact package versions used for reproducibility.
-- Add example commands and expected outputs for common tasks (inference, training, evaluation).
-- Add unit tests for the Kalman filter and tracker to guard future changes.
+**The model is not found**
 
-## License & Contact
+Check that this file exists:
 
-This repository does not currently include a license.
+```text
+fast-volleyball-tracking-inference-0.0.1/models/VballNetV1_seq9_grayscale_148_h288_w512.onnx
+```
 
-Questions or improvements — open an issue or contact the repository owner.
+**CUDA is not active**
+
+Use the workspace interpreter, check `onnxruntime.get_available_providers()`, and run `nvidia-smi`. The script will explicitly print whether the session is using CUDA or CPU.
+
+**The ball is missed**
+
+Try lowering `HEATMAP_THRESHOLD` slightly, or inspect the video resolution and lighting. The tracker is designed for a mostly fixed camera; large camera pans and zooms can reduce accuracy.

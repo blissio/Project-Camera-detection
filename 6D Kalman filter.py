@@ -12,7 +12,7 @@ from scipy.optimize import linear_sum_assignment
 # ===================================================================
 # CONFIGURATION
 # ===================================================================
-CAMERA_INDEX = "volleyball.mp4"
+CAMERA_INDEX = "output.mp4"
 
 # --- Resolution for processing (lower = faster) ---
 PROC_W, PROC_H = 1280, 720
