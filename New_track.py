@@ -287,6 +287,7 @@ def main():
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     display_fps = fps
     last_time = time.perf_counter()
+    next_display = last_time
 
     while True:
         frames = []
@@ -353,7 +354,9 @@ def main():
             draw_tracker(frame, tracker, visible)
             stats.draw(frame, display_fps, speed)
             cv2.imshow("Volleyball Tracker v3", frame)
-            if cv2.waitKey(max(1, int(1000 / fps))) & 0xFF == ord("q"):
+            next_display += 1.0 / fps
+            remaining = next_display - time.perf_counter()
+            if cv2.waitKey(max(1, round(1000 * remaining))) & 0xFF == ord("q"):
                 cap.release()
                 cv2.destroyAllWindows()
                 return
